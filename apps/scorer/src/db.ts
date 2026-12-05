@@ -83,6 +83,8 @@ export const getValue = <T>(key: string): Promise<T | undefined> => read("kv", (
 
 export const setValue = (key: string, value: unknown): Promise<void> => write(["kv"], (tx) => tx.objectStore("kv").put(value, key));
 
+export const deleteValue = (key: string): Promise<void> => write(["kv"], (tx) => tx.objectStore("kv").delete(key));
+
 export async function deviceId(): Promise<string> {
   const known = await getValue<string>("device");
   if (known) return known;

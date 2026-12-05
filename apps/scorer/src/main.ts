@@ -4,6 +4,7 @@ import { flushLive } from "./live";
 import { activateUpdate, diagnostics, registerOffline } from "./pwa";
 import { boardScreen, leaveBoard } from "./screens/board";
 import { homeScreen } from "./screens/home";
+import { imagesScreen } from "./screens/images";
 import { reportScreen } from "./screens/report";
 import { setupScreen } from "./screens/setup";
 import { esc } from "./util";
@@ -31,6 +32,7 @@ async function route(): Promise<void> {
   document.body.dataset.screen = screen || "home";
   if (screen === "partita" && id) return boardScreen(root, decodeURIComponent(id));
   if (screen === "report" && id) return reportScreen(root, decodeURIComponent(id));
+  if (screen === "immagini" && id) return imagesScreen(root, decodeURIComponent(id));
   if (screen === "nuova") return setupScreen(root, false);
   if (screen === "continua") return setupScreen(root, true);
   if (screen === "diagnostica") return diagnosticScreen();

@@ -11,7 +11,9 @@ import {
 } from "@segnapunti/engine";
 import { appendEvent, getValue, loadEvents, loadMatch, saveMatch, setValue } from "../db";
 import { LIVE_URL, disableLive, enableLive, liveLink, liveOf, pushLive, removeMatch, shareText, type Live } from "../live";
-import { copyLink, exportFile, shareLink, shareResult } from "../share";
+import { dropImages, fillPreviews, makeImages, previewsHtml, type ResultImage } from "../result-image";
+import { copyLink, exportFile, shareImages, shareLink, shareResult } from "../share";
+import { imagesButtonLabel } from "./images";
 import { noteRejectedTap, noteWrite } from "../pwa";
 import { confirmBox, esc, textOn, toast } from "../util";
 import { keepScreenOn, screenOnState } from "../wakelock";
@@ -57,6 +59,9 @@ class Board {
   private live: Live | null = null;
   private liveOk = true;
   private liveRetry = 0;
+  private images: ResultImage[] | null = null;
+  private imagesKey = "";
+  private imagesJob: Promise<void> = Promise.resolve();
 
   constructor(
     private root: HTMLElement,
@@ -81,6 +86,32 @@ class Board {
     this.tick = 0;
     clearTimeout(this.unlock);
     clearTimeout(this.liveRetry);
+    // Pictures still being made are thrown away when they arrive.
+    this.imagesKey = "";
+    dropImages(this.images);
+    this.images = null;
+  }
+
+  /** At the end of the match the result pictures are made at once, ready for the share button. */
+  private async showImages(): Promise<void> {
+    const key = JSON.stringify([this.match.home, this.match.guest, this.game.state.sets]);
+    if (key !== this.imagesKey) {
+      this.imagesKey = key;
+      dropImages(this.images);
+      this.images = null;
+      this.imagesJob = makeImages(this.match, this.events).then(
+        (images) => {
+          if (this.imagesKey === key) this.images = images;
+          else dropImages(images);
+        },
+        () => toast("Non riesco a preparare le immagini."),
+      );
+    }
+    await this.imagesJob;
+    if (!this.images) return;
+    fillPreviews(this.root, this.images);
+    const button = this.root.querySelector<HTMLButtonElement>('[data-do="images"]');
+    if (button) button.disabled = false;
   }
 
   /** Never in the way of scoring: a failed send only changes a label and tries again. */
@@ -247,8 +278,11 @@ class Board {
         <div class="card end">
           <small>PARTITA FINITA</small>
           <b>${esc(winner)} ${Math.max(state.setsWon.home, state.setsWon.guest)}–${Math.min(state.setsWon.home, state.setsWon.guest)}</b>
+          <a class="ig-link" href="#/immagini/${encodeURIComponent(this.match.id)}" aria-label="Immagini per Instagram">${previewsHtml(this.images)}</a>
           <div class="card-actions">
-            <button class="btn primary" data-do="share">Condividi risultato</button>
+            <button class="btn primary" data-do="images" ${this.images ? "" : "disabled"}>${imagesButtonLabel()}</button>
+            <a class="btn" href="#/immagini/${encodeURIComponent(this.match.id)}">Loghi e sfondo</a>
+            <button class="btn" data-do="share">Condividi risultato</button>
             <button class="btn" data-do="export">Esporta partita</button>
             <a class="btn" href="#/report/${encodeURIComponent(this.match.id)}">Report</a>
             <a class="btn" href="#/" data-do="leave">Chiudi</a>
@@ -336,6 +370,7 @@ class Board {
 
     this.root.querySelectorAll<HTMLElement>("[data-do]").forEach((el) => this.bindAction(el));
     this.syncTick();
+    if (state.over) void this.showImages();
   }
 
   private bindAction(el: HTMLElement): void {
@@ -395,6 +430,9 @@ class Board {
         break;
       case "share":
         return shareResult(this.match, this.events);
+      case "images":
+        if (this.images) return shareImages(this.images.map((i) => i.file));
+        return;
       case "export":
         return exportFile(this.match, this.events);
       case "leave":

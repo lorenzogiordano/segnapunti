@@ -1,6 +1,9 @@
 import { MISTO_E_BELLO, type Match, type SetScore, type StartState, type Team } from "@segnapunti/engine";
 import { deviceId, listMatches, saveMatch } from "../db";
-import { colorsTooClose, esc, toast } from "../util";
+import { editLogo } from "../logo-editor";
+import { getLogo, logoThumb, readLogo, saveLogo, type Logo } from "../logos";
+import { initials } from "../result-layout";
+import { colorsTooClose, esc, textOn, toast } from "../util";
 
 export const DEFAULT_HOME_COLOR = "#1e88e5";
 export const DEFAULT_GUEST_COLOR = "#e53935";
@@ -23,13 +26,15 @@ export async function setupScreen(root: HTMLElement, resume: boolean): Promise<v
       ${resume ? `<p class="notice">Inserisci dove era arrivata la partita sull'altro dispositivo. I punti già fatti resteranno senza dettaglio nel report.</p>` : ""}
       <form id="setup" class="form">
         <datalist id="names">${names.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
-        <div class="team-row">
+        <div class="team-row with-logo">
           <label>Squadra di casa<input name="home" list="names" required maxlength="30" value="Casa" /></label>
           <label class="color">Colore<input name="homeColor" type="color" value="${DEFAULT_HOME_COLOR}" /></label>
+          <label class="logo">Logo<span class="logo-pick" data-thumb="home"></span><input type="file" accept="image/*" data-logo="home" hidden /></label>
         </div>
-        <div class="team-row">
+        <div class="team-row with-logo">
           <label>Squadra ospite<input name="guest" list="names" required maxlength="30" value="Ospiti" /></label>
           <label class="color">Colore<input name="guestColor" type="color" value="${DEFAULT_GUEST_COLOR}" /></label>
+          <label class="logo">Logo<span class="logo-pick" data-thumb="guest"></span><input type="file" accept="image/*" data-logo="guest" hidden /></label>
         </div>
         <p id="close-colors" class="notice" hidden>I due colori sono troppo simili: chi segna rischia di sbagliare metà.</p>
         <fieldset><legend>Chi sta a sinistra sullo schermo?</legend>${pick("left", [["home", "Casa"], ["guest", "Ospiti"]], "home")}</fieldset>
@@ -59,6 +64,41 @@ export async function setupScreen(root: HTMLElement, resume: boolean): Promise<v
   const form = root.querySelector<HTMLFormElement>("#setup")!;
   const value = (name: string): string => String(new FormData(form).get(name) ?? "");
   const number = (name: string): number => Number(value(name) || 0);
+
+  // Logos: the one saved for the typed name shows up by itself; a new one, cut in the editor,
+  // is saved with the match.
+  const picked: Record<Team, Logo | null> = { home: null, guest: null };
+  const showLogo = async (team: Team): Promise<void> => {
+    const name = value(team);
+    const logo = picked[team] ?? (await getLogo(name));
+    if (value(team) !== name) return;
+    const color = value(`${team}Color`);
+    root.querySelector<HTMLElement>(`[data-thumb="${team}"]`)!.innerHTML = logoThumb(logo, initials(name), color, textOn(color));
+  };
+  for (const team of ["home", "guest"] as Team[]) {
+    void showLogo(team);
+    root.querySelector<HTMLInputElement>(`[data-logo="${team}"]`)!.addEventListener("change", async (e) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file) return;
+      let logo: Logo;
+      try {
+        logo = await readLogo(file);
+      } catch {
+        toast("Non riesco ad aprire questa immagine: prova con un PNG o un JPG.");
+        return;
+      }
+      const cut = await editLogo(logo);
+      if (cut) picked[team] = cut;
+      await showLogo(team);
+    });
+  }
+  form.addEventListener("input", (e) => {
+    const field = (e.target as HTMLInputElement).name;
+    if (field === "home" || field === "homeColor") void showLogo("home");
+    if (field === "guest" || field === "guestColor") void showLogo("guest");
+  });
 
   // Our team is recognised by name, unless "Noi siamo" was chosen by hand.
   const OURS = /bande|bassotte/i;
@@ -99,6 +139,10 @@ export async function setupScreen(root: HTMLElement, resume: boolean): Promise<v
       appVersion: __APP_VERSION__,
     };
     await saveMatch(match);
+    for (const team of ["home", "guest"] as Team[]) {
+      const logo = picked[team];
+      if (logo && match[team].name) await saveLogo(match[team].name, logo);
+    }
     location.hash = `#/partita/${encodeURIComponent(match.id)}`;
   });
 }

@@ -139,6 +139,7 @@ export async function reportScreen(root: HTMLElement, id: string): Promise<void>
         <a class="btn" href="#/">Partite</a>
         ${state.over ? "" : `<a class="btn" href="#/partita/${encodeURIComponent(id)}">Torna al tabellone</a>`}
         <button class="btn primary" id="print">Stampa o salva PDF</button>
+        ${state.over ? `<a class="btn" href="#/immagini/${encodeURIComponent(id)}">Immagini per Instagram</a>` : ""}
         <button class="btn" id="share">Condividi risultato</button>
         <button class="btn" id="export">Esporta partita</button>
       </nav>

@@ -5,6 +5,8 @@
 type NativeMessage =
   | { action: "share"; text: string; url?: string }
   | { action: "shareFile"; name: string; text: string }
+  /** PNG pictures, base64 without the data: prefix; iOS opens its share sheet with the real images. */
+  | { action: "shareImages"; images: { name: string; data: string }[] }
   | { action: "copy"; text: string }
   | { action: "print"; title: string };
 

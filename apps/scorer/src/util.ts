@@ -14,6 +14,12 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+/** WCAG contrast ratio between two "#rrggbb" colours, from 1 to 21. */
+export function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 /** White whenever it stays readable at scoreboard size (3:1), black on light team colours. */
 export function textOn(color: string): string {
   return 1.05 / (luminance(color) + 0.05) >= 3 ? "#ffffff" : "#0b0b0b";
